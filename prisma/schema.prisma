@@ -1,0 +1,138 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum Role {
+  ADMIN
+  USER
+}
+
+enum AccountType {
+  EMAIL
+  GOOGLE
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+model User {
+  id       String     @id @default(uuid())
+  fullName String?
+  email    String     @unique
+  password String?
+  status   UserStatus @default(INACTIVE)
+
+  role        Role        @default(USER)
+  accountType AccountType
+  googleId    String?
+  codeID      String?
+  codeExpired DateTime?
+
+  categories      Category[]
+  transactions    Transaction[]
+  categoryBudgets CategoryBudget[] @relation("UserCategoryBudgets")
+
+  wallet Wallet?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Category {
+  id        String          @id @default(uuid())
+  name      String
+  type      TransactionType
+  isDefault Boolean         @default(false)
+
+  userId  String
+  user    User             @relation(fields: [userId], references: [id])
+  budgets CategoryBudget[] @relation("CategoryBudgets")
+
+  transactions Transaction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, name, type])
+}
+
+model DefaultCategory {
+  id   String          @id @default(uuid())
+  name String
+  type TransactionType
+
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  Transaction Transaction[]
+  budgets     CategoryBudget[] @relation("DefaultCategoryBudgets")
+
+  @@unique([name, type])
+}
+
+model Transaction {
+  id     String          @id @default(uuid())
+  type   TransactionType
+  amount Decimal
+  note   String?
+  image  String?
+  date   DateTime        @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id])
+
+  defaultCategoryId String?
+  defaultCategory   DefaultCategory? @relation(fields: [defaultCategoryId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Wallet {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id])
+
+  totalIncome  Decimal @default(0)
+  totalExpense Decimal @default(0)
+  totalBalance Decimal @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CategoryBudget {
+  id                String   @id @default(uuid())
+  userId            String
+  categoryId        String?
+  defaultCategoryId String?
+  startDate         DateTime
+  endDate           DateTime
+  amount            Decimal  @default(0)
+  usage             Decimal  @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user            User             @relation("UserCategoryBudgets", fields: [userId], references: [id])
+  category        Category?        @relation("CategoryBudgets", fields: [categoryId], references: [id])
+  defaultCategory DefaultCategory? @relation("DefaultCategoryBudgets", fields: [defaultCategoryId], references: [id])
+
+  @@unique([userId, startDate, endDate, categoryId])
+  @@unique([userId, startDate, endDate, defaultCategoryId])
+  @@index([userId, startDate, endDate, categoryId])
+  @@index([userId, startDate, endDate, defaultCategoryId])
+}
